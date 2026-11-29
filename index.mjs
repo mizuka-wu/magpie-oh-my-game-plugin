@@ -1,5 +1,6 @@
 import { syncOhMyGameAgent } from "./lib/ohmygame-agent.mjs";
-import { magpieGatewayUrl, magpieMcpServer, writeOhMyGameConnections } from "./lib/ohmygame-mcp.mjs";
+import { ensureOhMyGameConnection } from "./lib/ohmygame-connection-store.mjs";
+import { magpieGatewayUrl, magpieMcpHubUrl, magpieMcpServer, writeOhMyGameConnections } from "./lib/ohmygame-mcp.mjs";
 
 // Best effort at load: OhMyGame's files are written again whenever Magpie picks
 // a model for it, so a failure here is worth printing but never worth throwing.
@@ -11,19 +12,39 @@ export default async function magpieOhMyGame() {
   });
   if (result?.changed) console.error("magpie-oh-my-game: rewrote OhMyGame's model files; restart OhMyGame");
 
-  // A connection is the only way MCP reaches OhMyGame: it keeps them encrypted
-  // and reads no mcp.json. Magpie's address moves with its port, so the snippet
-  // to paste is rewritten here and named in the log.
+  // Magpie's MCP reaches OhMyGame as one of its own connections, which is the
+  // only MCP a session is given. It is written into OhMyGame's store when the
+  // app is closed, and picked up as soon as it closes.
   const gateway = await magpieGatewayUrl().catch(() => undefined);
   if (gateway) {
-    const connections = await writeOhMyGameConnections([magpieMcpServer({ gateway })])
-      .catch((error) => {
-        console.error(`magpie-oh-my-game: could not write the MCP connection to paste: ${error?.message ?? error}`);
-        return undefined;
-      });
-    if (connections?.changed) {
-      console.error(`magpie-oh-my-game: paste ${connections.filePath} into OhMyGame's Settings › MCP connections; its address changes whenever Magpie's port does`);
+    const url = magpieMcpHubUrl(gateway);
+    const settled = await ensureOhMyGameConnection({ url, log: reportConnection }).catch((error) => {
+      console.error(`magpie-oh-my-game: could not add Magpie to OhMyGame's MCP connections: ${error?.message ?? error}`);
+      return { status: "unwritable" };
+    });
+    // The store is OhMyGame's own private state, so anything it does not
+    // recognize ends the automatic path; a snippet left where it is easy to
+    // find does not.
+    if (["absent", "unknown", "unwritable"].includes(settled?.status)) {
+      const paste = await writeOhMyGameConnections([magpieMcpServer({ gateway })]).catch(() => undefined);
+      if (paste) {
+        console.error(`magpie-oh-my-game: paste ${paste.filePath} into OhMyGame's Settings › MCP connections instead`);
+      }
     }
   }
   return {};
+}
+
+const SAYS = {
+  installed: (result) => `added Magpie to OhMyGame's MCP connections (${result.connectionId}); start OhMyGame to use it`,
+  updated: (result) => `updated Magpie's MCP connection in OhMyGame to Magpie's current address (${result.connectionId})`,
+  running: () => "OhMyGame is open, so its MCP connection cannot be written yet: it keeps that store in memory and writes it back on any change.",
+  // Said once per address, whatever reloads the plugin in between.
+  waiting: () => "it will be added the next time OhMyGame is closed, without pasting anything",
+  unknown: () => "OhMyGame's connection store is not a shape this knows, so nothing was written to it",
+};
+
+function reportConnection(result) {
+  const said = SAYS[result.status]?.(result);
+  if (said) console.error(`magpie-oh-my-game: ${said}`);
 }

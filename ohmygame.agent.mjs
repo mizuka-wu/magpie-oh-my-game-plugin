@@ -21,7 +21,7 @@ export const agent = {
     // is read by neither, so magpie writes no MCP here.
     skills: "~/Library/Application Support/ohmygame/pi-agent/skills",
   },
-  notice: "Restart OhMyGame after changing its model. For MCP, paste the magpie-mcp-connection.json beside its model files into Settings › MCP connections: OhMyGame reads no mcp.json.",
+  notice: "Restart OhMyGame after changing its model. Magpie's MCP connection is added to OhMyGame itself when it is next closed.",
 };
 
 const DEFAULT_MODEL_CATALOG = [
