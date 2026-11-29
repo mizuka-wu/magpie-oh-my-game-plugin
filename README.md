@@ -69,6 +69,14 @@ from this computer without a key. Its port is not fixed, so the file is rewritte
 whenever the plugin loads and its path is named in Magpie's log; paste it again
 after Magpie restarts on a new port.
 
+**Magpie decides which servers OhMyGame gets.** One connection is enough: the hub
+serves only the servers whose `agents` list names `ohmygame`
+(`library.json`, in `mcp[]`), so a server can be left to OhMyGame alone or shared
+with the other agents, and turning one off for it is an edit in Magpie rather
+than a second connection in OhMyGame. The hub hands over three tools —
+`find_tools`, `call_tool` and `run_code` — and `find_tools` with no query lists
+what is currently behind it, which is what to check when a tool is missing.
+
 The other direction is OhMyGame's own launcher, also rewritten on every start so
 it survives the app moving — for another agent to start:
 
