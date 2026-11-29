@@ -13,6 +13,20 @@ of leaving its provider list empty.
 The agent and plugin use the bundled `assets/ohmygame.svg` icon (embedded as a
 `data:image/svg+xml` URI so it is portable to installed and marketplace copies).
 
+## Install
+
+Add it to Magpie's plugins, by name on the Plugins page or in
+`~/.config/magpie/plugins.json`:
+
+```json
+{ "spec": "@mizuka-wu/magpie-ohmygame@latest" }
+```
+
+Then pick a Magpie model for the `Oh My Game` agent on the Agents page. Open
+OhMyGame once before that: until it has created its data folder there is no
+connection store to write, and the plugin falls back to leaving a snippet to
+paste.
+
 ## What gets written
 
 | File | Read by | Shape |
