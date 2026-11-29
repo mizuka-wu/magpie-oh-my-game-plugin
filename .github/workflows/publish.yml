@@ -44,8 +44,26 @@ jobs:
       # reason a publish fails, and npm says only "not found".
       - name: Who is publishing
         run: |
-          echo "npm user: $(npm whoami //registry.npmjs.org/ 2>&1)"
           node -p "'package: ' + require('./package.json').name + '@' + require('./package.json').version"
+          # Says what the token looks like without saying what it is: a value
+          # pasted with a newline or a space in it fails as if it were absent.
+          node --input-type=module -e '
+            const token = process.env.NODE_AUTH_TOKEN ?? "";
+            if (!token) { console.log("token: not set"); process.exit(0); }
+            const clean = token.trim();
+            console.log(`token: ${token.length} chars, npm_ prefix: ${token.startsWith("npm_")}, `
+              + `needs trimming: ${clean.length !== token.length}`);
+          '
+          # Plain whoami: setup-node writes the token into .npmrc for this
+          # registry, and asking with a registry argument can miss it and answer
+          # "unauthorized" about a token that is fine.
+          echo "registry: $(npm config get registry)"
+          if whoami=$(npm whoami 2>&1); then
+            echo "npm user: $whoami"
+          else
+            echo "::error::npm refused this NPM_TOKEN ($(echo "$whoami" | head -1))."
+            exit 1
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: The tag is the version
