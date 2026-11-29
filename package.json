@@ -1,15 +1,17 @@
 {
   "name": "@mizuka-wu/magpie-plugin-ohmygame",
   "version": "0.1.0",
-  "description": "OhMyGame for magpie — its models picked from magpie's, and magpie's MCP hub as one of OhMyGame's own connections",
+  "description": "OhMyGame for magpie — OhMyGame runs on whichever magpie model you pick, and magpie's MCP hub is added as one of OhMyGame's own MCP connections",
   "keywords": [
     "magpie",
     "magpie-plugin",
     "magpie-agent",
     "opencode-plugin",
-    "mcp",
     "ohmygame",
-    "provider"
+    "oh-my-game",
+    "mcp",
+    "provider",
+    "agent"
   ],
   "license": "MIT",
   "repository": {

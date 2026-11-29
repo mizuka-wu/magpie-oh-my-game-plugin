@@ -1,4 +1,9 @@
-# magpie-plugin-ohmygame
+# @mizuka-wu/magpie-plugin-ohmygame
+
+[npm]: https://img.shields.io/npm/v/%40mizuka-wu%2Fmagpie-plugin-ohmygame
+[npm-url]: https://www.npmjs.com/package/@mizuka-wu/magpie-plugin-ohmygame
+
+[![npm][npm]][npm-url]
 
 [English](#english)
 
