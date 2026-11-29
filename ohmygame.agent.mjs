@@ -15,11 +15,13 @@ export const agent = {
     keys: { defaultProvider: "magpie" },
   },
   library: {
-    mcp: "~/Library/Application Support/ohmygame/pi-agent/mcp.json",
-    mcpFormat: "claude",
+    // Only the skills folder: OhMyGame gives its agent MCP from its own
+    // connections, which it keeps encrypted, and filters Pi's own MCP adapter
+    // out of the settings it hands a session. An mcp.json beside models.json
+    // is read by neither, so magpie writes no MCP here.
     skills: "~/Library/Application Support/ohmygame/pi-agent/skills",
   },
-  notice: "Restart OhMyGame after changing its model or MCP server.",
+  notice: "Restart OhMyGame after changing its model. For MCP, paste the magpie-mcp-connection.json beside its model files into Settings › MCP connections: OhMyGame reads no mcp.json.",
 };
 
 const DEFAULT_MODEL_CATALOG = [

@@ -4,7 +4,7 @@ This is a Magpie agent/provider plugin. It:
 
 - appears as the `Oh My Game` agent in Magpie's Agents page;
 - writes the selected Magpie model into OhMyGame's Pi configuration;
-- registers OhMyGame's external MCP server.
+- writes the MCP connection snippet a person pastes into OhMyGame.
 
 When the plugin loads, it also registers the `magpie` provider in OhMyGame's
 `model-visibility.json`, so OhMyGame shows it as a configured provider instead
@@ -19,8 +19,8 @@ The agent and plugin use the bundled `assets/ohmygame.svg` icon (embedded as a
 | --- | --- | --- |
 | `pi-agent/models.json` | Pi (`ModelRuntime`) | `providers.magpie` with `name`, `api`, `baseUrl`, `apiKey` and `models` as an **array** of definitions |
 | `pi-agent/settings.json` | Pi (`SettingsManager`) | `defaultProvider` / `defaultModel` |
-| `pi-agent/mcp.json` | Pi's MCP extension | `mcpServers`, the shape shared with other MCP clients |
 | `model-visibility.json` | OhMyGame's own daemon | `customProviders.magpie`, the models OhMyGame lists |
+| `magpie-mcp-connection.json` | nobody but a person | `mcpServers`, the snippet for OhMyGame's paste box |
 
 Pi validates `models.json` against a schema and rejects the **whole file** on one
 bad entry, which leaves OhMyGame with no provider at all rather than one broken
@@ -49,12 +49,33 @@ configuration or model picker.
 
 ## MCP
 
-OhMyGame's MCP launcher is the command under its app data directory, rewritten by
-the app on every start so it keeps working after the app moves:
+OhMyGame reads **no `mcp.json`**. It hands a session only the servers from its own
+connections, and filters Pi's own MCP adapter out of the settings it hands a
+session (`dist/daemon/agent.js`), so a file beside `models.json` is read by
+neither. Magpie writes none there.
+
+A connection is the way in, and OhMyGame keeps connections encrypted
+(`data/plugin-configuration.json`, keyed by `data/plugin-credentials.key`) behind
+its daemon, whose token is random per start and sent only over stdin. So nothing
+outside the app can add one, and the plugin writes what a person pastes instead —
+into Settings › MCP connections › Add connection, with the JSON tab:
+
+```text
+~/Library/Application Support/ohmygame/magpie-mcp-connection.json
+```
+
+The address in it is Magpie's MCP hub for this agent, and Magpie answers a call
+from this computer without a key. Its port is not fixed, so the file is rewritten
+whenever the plugin loads and its path is named in Magpie's log; paste it again
+after Magpie restarts on a new port.
+
+The other direction is OhMyGame's own launcher, also rewritten on every start so
+it survives the app moving — for another agent to start:
 
 ```text
 ~/Library/Application Support/ohmygame/bin/ohmygame-mcp
 ```
 
-Restart OhMyGame after changing its model or MCP server: it reads these files once
-at start, and its daemon keeps the models it loaded in memory.
+Restart OhMyGame after changing its model: it reads these files once at start,
+and its daemon keeps the models it loaded in memory. A connection takes effect
+without a restart.

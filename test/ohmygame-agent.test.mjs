@@ -5,7 +5,13 @@ import path from "node:path";
 import test from "node:test";
 import pkg from "../package.json" with { type: "json" };
 import { resolveOhMyGamePaths, syncOhMyGameAgent } from "../lib/ohmygame-agent.mjs";
-import { ohMyGameMcpServer } from "../lib/ohmygame-mcp.mjs";
+import {
+  magpieGatewayUrl,
+  magpieMcpServer,
+  ohMyGameConnections,
+  ohMyGameMcpServer,
+  writeOhMyGameConnections,
+} from "../lib/ohmygame-mcp.mjs";
 import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS } from "../lib/pi-models.mjs";
 import agentModule, { agent, connect, own } from "../ohmygame.agent.mjs";
 
@@ -20,17 +26,10 @@ test("writes the selected model where Pi and OhMyGame read it", async () => {
       context: 100000,
       output: 8000,
     },
-    mcp: ohMyGameMcpServer({ command: "/tmp/ohmygame-mcp" }),
     gateway: { v1: "http://127.0.0.1:3425/v1" },
   });
 
   const settings = JSON.parse(await readFile(paths.settings, "utf8"));
-  const mcp = JSON.parse(await readFile(paths.mcp, "utf8"));
-  assert.deepEqual(mcp.mcpServers.ohmygame, {
-    type: "stdio",
-    command: "/tmp/ohmygame-mcp",
-    enabled: true,
-  });
   const visibility = JSON.parse(await readFile(paths.visibility, "utf8"));
   const models = JSON.parse(await readFile(paths.models, "utf8"));
   assert.equal(settings.defaultProvider, "magpie");
@@ -50,6 +49,69 @@ test("writes the selected model where Pi and OhMyGame read it", async () => {
   assert.equal(visibility.customProviders.magpie.models[0].id, "deepseek/deepseek-chat");
   assert.equal(visibility.customProviders.magpie.models[0].usages.language, true);
   assert.deepEqual(visibility.hidden.magpie, []);
+});
+
+test("writes no mcp.json, which OhMyGame never reads", async () => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), "magpie-ohmygame-no-mcp-"));
+  const paths = resolveOhMyGamePaths({ dataDir });
+  await syncOhMyGameAgent({
+    dataDir,
+    model: { id: "xiaomi/mimo-v2.6-pro", name: "MiMo-V2.6-Pro" },
+    gateway: { v1: "http://127.0.0.1:3425/v1" },
+  });
+
+  // OhMyGame hands a session only the servers from its own connections, and
+  // filters Pi's MCP adapter out of its settings, so a file here is a promise
+  // magpie cannot keep.
+  assert.equal(paths.mcp, undefined);
+  await assert.rejects(readFile(path.join(paths.piDir, "mcp.json"), "utf8"), /ENOENT/);
+});
+
+test("builds the MCP connection OhMyGame's paste box takes", () => {
+  // Gateway addresses are given as the model's `/v1`; the hub sits at the root.
+  const server = magpieMcpServer({ gateway: "http://127.0.0.1:3425/v1" });
+  assert.equal(server.url, "http://127.0.0.1:3425/mcp/magpie/hub/ohmygame");
+  // Magpie answers a call from this computer without a key, so none is sent.
+  assert.equal(server.headers, undefined);
+  assert.deepEqual(ohMyGameConnections([server]), {
+    mcpServers: { magpie: { url: "http://127.0.0.1:3425/mcp/magpie/hub/ohmygame" } },
+  });
+
+  // Somewhere else, a key has to travel with the call.
+  const remote = magpieMcpServer({ gateway: "https://magpie.example.com/v1", key: "k" });
+  assert.equal(remote.url, "https://magpie.example.com/mcp/magpie/hub/ohmygame");
+  assert.deepEqual(remote.headers, { Authorization: "Bearer k" });
+
+  // OhMyGame's launcher, for another agent to start instead.
+  assert.deepEqual(ohMyGameConnections([ohMyGameMcpServer({ command: "/tmp/ohmygame-mcp" })]), {
+    mcpServers: { ohmygame: { command: "/tmp/ohmygame-mcp" } },
+  });
+});
+
+test("finds Magpie's address and writes the paste file where it can be found", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "magpie-ohmygame-hub-"));
+  // The port is not fixed, so it comes from what Magpie wrote at startup.
+  await writeFile(path.join(dir, "gateway.json"), JSON.stringify({ addr: "127.0.0.1:3425" }));
+  const gateway = await magpieGatewayUrl({ env: {}, configDir: dir });
+  assert.equal(gateway, "http://127.0.0.1:3425");
+  assert.equal(await magpieGatewayUrl({ env: {}, configDir: path.join(dir, "absent") }), undefined);
+  assert.equal(
+    await magpieGatewayUrl({ env: { MAGPIE_GATEWAY: "http://127.0.0.1:9/v1" }, configDir: dir }),
+    "http://127.0.0.1:9/v1",
+  );
+
+  const written = await writeOhMyGameConnections([magpieMcpServer({ gateway })], {
+    filePath: path.join(dir, "magpie-mcp-connection.json"),
+  });
+  assert.equal(written.changed, true);
+  assert.deepEqual(JSON.parse(await readFile(written.filePath, "utf8")), {
+    mcpServers: { magpie: { url: "http://127.0.0.1:3425/mcp/magpie/hub/ohmygame" } },
+  });
+  // Rewritten only when Magpie's address changed.
+  const again = await writeOhMyGameConnections([magpieMcpServer({ gateway })], {
+    filePath: written.filePath,
+  });
+  assert.equal(again.changed, false);
 });
 
 test("keeps token limits inside what Pi accepts", async () => {
