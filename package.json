@@ -1,6 +1,6 @@
 {
   "name": "@mizuka-wu/magpie-plugin-ohmygame",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OhMyGame for magpie — OhMyGame runs on whichever magpie model you pick, and magpie's MCP hub is added as one of OhMyGame's own MCP connections",
   "keywords": [
     "magpie",
