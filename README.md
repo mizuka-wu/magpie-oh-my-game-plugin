@@ -1,116 +1,165 @@
-# Magpie → Oh My Game
+# magpie-plugin-ohmygame
 
-This is a Magpie agent/provider plugin. It:
+[English](#english)
 
-- appears as the `Oh My Game` agent in Magpie's Agents page;
-- writes the selected Magpie model into OhMyGame's Pi configuration;
-- adds Magpie's MCP hub to OhMyGame's own MCP connections.
+给 magpie 用的 OhMyGame 插件：在 magpie 的 Agents 页面里出现一个 **Oh My Game**，
+选中 magpie 的某个模型，OhMyGame 就用它；magpie 的 MCP hub 也会成为 OhMyGame
+自己的一条 MCP 连接。
 
-When the plugin loads, it also registers the `magpie` provider in OhMyGame's
-`model-visibility.json`, so OhMyGame shows it as a configured provider instead
-of leaving its provider list empty.
+- **模型**：把选中的 magpie 模型写进 OhMyGame 的 Pi 配置，并在
+  `model-visibility.json` 里注册 `magpie` provider，让 OhMyGame 的模型列表里
+  真的出现它，而不是一个空 provider。
+- **MCP**：把 magpie 的 MCP hub 写成 OhMyGame 自己的一条连接。OhMyGame 只把
+  「连接」里的 MCP 交给会话，给它哪个 server、给几个，都在 magpie 侧决定。
 
-The agent and plugin use the bundled `assets/ohmygame.svg` icon (embedded as a
-`data:image/svg+xml` URI so it is portable to installed and marketplace copies).
+图标打包在 `assets/ohmygame.svg`，并以 `data:image/svg+xml` 内联，安装副本和市场
+副本都能显示。
 
-## Install
+## 安装
 
-Add it to Magpie's plugins, by name on the Plugins page or in
-`~/.config/magpie/plugins.json`:
+在 magpie 的 Plugins 页面按名字添加，或写进 `~/.config/magpie/plugins.json`：
 
 ```json
-{ "spec": "@mizuka-wu/magpie-ohmygame@latest" }
+{ "spec": "@mizuka-wu/magpie-plugin-ohmygame@latest" }
 ```
 
-Then pick a Magpie model for the `Oh My Game` agent on the Agents page. Open
-OhMyGame once before that: until it has created its data folder there is no
-connection store to write, and the plugin falls back to leaving a snippet to
-paste.
+然后到 Agents 页面给 `Oh My Game` 选一个 magpie 的模型。
 
-## What gets written
+**先打开一次 OhMyGame**：它启动时才会创建数据目录和凭据密钥，在那之前没有可写
+的连接存储，插件会退回到留一个可粘贴的片段。
 
-| File | Read by | Shape |
+## 会写哪些文件
+
+| 文件 | 谁来读 | 内容 |
 | --- | --- | --- |
-| `pi-agent/models.json` | Pi (`ModelRuntime`) | `providers.magpie` with `name`, `api`, `baseUrl`, `apiKey` and `models` as an **array** of definitions |
-| `pi-agent/settings.json` | Pi (`SettingsManager`) | `defaultProvider` / `defaultModel` |
-| `model-visibility.json` | OhMyGame's own daemon | `customProviders.magpie`, the models OhMyGame lists |
-| `data/connections.json` + `data/plugin-configuration.json` | OhMyGame's daemon | one `magpie` connection, its definition encrypted as OhMyGame stores it |
+| `pi-agent/models.json` | Pi（`ModelRuntime`） | `providers.magpie`：`name` / `api` / `baseUrl` / `apiKey`，`models` 必须是定义**数组** |
+| `pi-agent/settings.json` | Pi（`SettingsManager`） | `defaultProvider` / `defaultModel` |
+| `model-visibility.json` | OhMyGame 自己的 daemon | `customProviders.magpie`，OhMyGame 列出的模型 |
+| `data/connections.json` + `data/plugin-configuration.json` | OhMyGame 的 daemon | 一条 `magpie` 连接，定义按 OhMyGame 自己的方式加密存放 |
 
-Pi validates `models.json` against a schema and rejects the **whole file** on one
-bad entry, which leaves OhMyGame with no provider at all rather than one broken
-model. Two rules follow from that, and `lib/pi-models.mjs` is where they live:
+Pi 会用 schema 校验 `models.json`，**一条坏数据会让整个文件被拒**——结果不是少一
+个模型，而是 OhMyGame 一个 provider 都不剩。两条铁律因此落在 `lib/pi-models.mjs`
+里：
 
-- a provider's `models` is an array of definitions, never an object keyed by id;
-- `contextWindow` and `maxTokens` are positive integers with output no greater
-  than the window. Magpie's catalog holds models that report no window at all (an
-  ASR model reports `0`), so those are filled in rather than passed through.
+- provider 的 `models` 是定义数组，不能是以模型 id 为键的对象；
+- `contextWindow` / `maxTokens` 必须是正整数，且输出不大于上下文窗口。magpie 的
+  目录里有压根没报窗口的模型（某个 ASR 模型报 `0`），这里补齐而不是照抄。
 
-A model in `model-visibility.json` is listed for `language` alone: Pi reads image
-input from `supportsImages` / `input`, while `usages.image` is an image
-*generation* setting and is only valid with an image protocol.
+`model-visibility.json` 里的模型只声明 `language`：图像输入由 Pi 从
+`supportsImages` / `input` 读，而 `usages.image` 是图像**生成**设置，只有图像协议
+才合法。
 
-## Model picker
+## 模型选择器
 
-The plugin exports Magpie's `own` hook for the agent picker. It returns the
-selected model as an agent option without the `direct` flag, so it does not add
-an extra provider section. When no model is selected yet, it offers the default
-Xiaomi model. The same model is written to OhMyGame's Pi configuration by
-`connect`, whose keys are dotted paths into those files.
+插件实现了 magpie 的 `own` 钩子：把选中的模型作为 agent 选项返回，且不带
+`direct` 标记，因此不会额外多出一个 provider 分区。还没选模型时给出默认的 Xiaomi
+模型。`connect` 再把同一个模型写进 OhMyGame 的 Pi 配置，键名是那些文件里的点号
+路径。
 
-The `magpie` provider in OhMyGame points at Magpie's local gateway and uses the
-agent key Magpie writes. The plugin does not expose that key through its
-configuration or model picker.
+OhMyGame 里的 `magpie` provider 指向 magpie 的本地 gateway，用 magpie 写入的
+agent key。插件不会通过自己的配置或模型选择器暴露这个 key。
 
 ## MCP
 
-OhMyGame reads **no `mcp.json`**. It hands a session only the servers from its own
-connections, and filters Pi's own MCP adapter out of the settings it hands a
-session (`dist/daemon/agent.js`), so a file beside `models.json` is read by
-neither. Magpie writes none there.
+**OhMyGame 不读任何 `mcp.json`。** 它只把「连接」里的 server 交给会话，并且会把
+Pi 自己的 MCP adapter 从交给会话的 settings 里过滤掉（`dist/daemon/agent.js`）。
+所以 `models.json` 旁边那个 `mcp.json` 谁都不会读，插件也不再往那儿写。
 
-A connection is the way in, and the plugin adds one itself, in the shape OhMyGame
-writes: an entry in `data/connections.json` and its server definition encrypted
-in `data/plugin-configuration.json`, keyed by `data/plugin-credentials.key` —
-AES-256-GCM over `iv | auth tag | text`, base64, stored under
-`connection:<id>/server`. Its own `ConnectionService` reads that back as
-`connection-magpie`, so OhMyGame lists Magpie like a connection added by hand.
+入口是连接，而插件会自己加一条，且按 OhMyGame daemon 的写法来：`data/connections.json`
+里一条索引，定义加密写进 `data/plugin-configuration.json`，用
+`data/plugin-credentials.key` 做 AES-256-GCM（`iv | auth tag | 明文`，base64），
+键是 `connection:<id>/server`。OhMyGame 自己的 `ConnectionService` 能把它读回成
+`connection-magpie`，看起来就和手动加的连接一样。
 
-**Only while OhMyGame is closed.** Its daemon holds both files in memory and
-writes the whole store back on any change, which would drop what landed
-underneath it, and its `/connections` route is the only way to be told — the
-token it needs is random per start and sent only over stdin, so it never reaches
-this side. So the plugin tries once at load, says so in Magpie's log, and keeps
-an unref'd timer until OhMyGame closes; the connection lands then, with nothing
-to paste. `data/external-mcp/app.json` names the app's pid, and a crashed app
-leaves that record behind, so the pid is checked too.
+**只能在 OhMyGame 关闭时写。** 它的 daemon 把这两个文件都读进内存，任何变更都会
+**整份回写**，落在下面的内容会被覆盖掉；而唯一能通知它重载的 `/connections` 路由
+需要 daemon token，那个 token 每次启动随机生成、只走 stdin，外部永远拿不到。所以
+插件在加载时试一次，把结果打进 magpie 日志，同时挂一个 `unref` 定时器，等 OhMyGame
+一关就补写——不需要粘贴。`data/external-mcp/app.json` 里有 app 的 pid，崩溃退出
+会留下残留记录，所以 pid 也会一并核验。
 
-Its address is Magpie's MCP hub for this agent, and Magpie answers a call from
-this computer without a key, so none is stored. The address follows Settings ›
-Gateway address; when that changes, the next load rewrites the same connection
-rather than adding a second one.
+连接的地址就是这个 agent 的 magpie MCP hub；本机来的调用不需要 key，所以不存任何
+密钥。地址跟着 Settings › Gateway address 走，端口变了就在**同一条**连接上改写，
+不会堆出第二条。
 
-If the store is not there yet (OhMyGame was never opened) or is a shape this
-does not recognize, the plugin leaves it alone and writes a snippet to paste
-into Settings › MCP connections › Add connection, JSON tab:
+如果存储还不存在（OhMyGame 从没打开过），或者不是本插件认得的形状，插件就不动
+它，改为写出可粘贴的片段，粘到 Settings › MCP connections › Add connection 的
+JSON 标签里：
 
 ```text
 ~/Library/Application Support/ohmygame/magpie-mcp-connection.json
 ```
 
-**Magpie decides which servers OhMyGame gets.** One connection is enough: the hub
-serves only the servers whose `agents` list names `ohmygame`
-(`library.json`, in `mcp[]`), so a server can be left to OhMyGame alone or shared
-with the other agents, and turning one off for it is an edit in Magpie rather
-than a second connection in OhMyGame. The hub hands over three tools —
-`find_tools`, `call_tool` and `run_code` — and `find_tools` with no query lists
-what is currently behind it, which is what to check when a tool is missing.
+**给 OhMyGame 哪些 server，由 magpie 决定。** 一条连接就够：hub 只交出 `agents`
+里含 `ohmygame` 的 server（`library.json` 的 `mcp[]`），所以某个 server 是只给
+OhMyGame 还是与其他 agent 共享、要不要对它关掉，都是在 magpie 侧改一次，而不是在
+OhMyGame 里再加一条连接。hub 交出三个入口工具 —— `find_tools` / `call_tool` /
+`run_code`，其中 `find_tools` 不带查询就能列出当前挂在后面的工具，缺工具时先看它。
 
-The other direction is OhMyGame's own launcher, also rewritten on every start so
-it survives the app moving — for another agent to start:
+反方向是 OhMyGame 自己的启动器，它每次启动都会重写，因此 App 搬家也不失效，可以给
+别的 agent 启动：
 
 ```text
 ~/Library/Application Support/ohmygame/bin/ohmygame-mcp
 ```
 
-Restart OhMyGame after changing its model: it reads those files once at start,
-and its daemon keeps the models it loaded in memory.
+改完模型要重启 OhMyGame：它只在启动时读这些文件，daemon 会把读到的模型留在内存里。
+
+## 发布
+
+打 tag 就发布，版本号以 tag 为准（`package.json` 与 tag 不一致时 CI 会失败而不是
+硬发）：
+
+```bash
+npm version patch && git push --follow-tags
+```
+
+需要仓库 secret `NPM_TOKEN`。CI 会在 Node 20 / 22 / 24 上跑 `npm test`，用
+`npm pack --dry-run` 检查发布清单，再以 `npm publish --provenance` 发布。
+
+## English
+
+A magpie plugin for OhMyGame. It appears as the **Oh My Game** agent on magpie's
+Agents page: pick one of magpie's models there and OhMyGame uses it, and magpie's
+MCP hub becomes one of OhMyGame's own MCP connections.
+
+- **Models.** The selected model is written into OhMyGame's Pi configuration, and
+  the `magpie` provider is registered in `model-visibility.json`, so OhMyGame
+  really lists it instead of showing an empty provider.
+- **MCP.** magpie's MCP hub is written as one of OhMyGame's own connections, which
+  is the only MCP a session is given. Which servers OhMyGame gets, and how many,
+  stays magpie's decision.
+
+To install, add it on magpie's Plugins page by name, or in
+`~/.config/magpie/plugins.json`:
+
+```json
+{ "spec": "@mizuka-wu/magpie-plugin-ohmygame@latest" }
+```
+
+Then pick a magpie model for the `Oh My Game` agent. **Open OhMyGame once first**:
+it creates its data folder and credential key on start, and until then there is no
+connection store to write, so the plugin falls back to leaving a snippet to paste.
+
+Pi validates `models.json` against a schema and rejects the **whole file** on one
+bad entry, which leaves OhMyGame with no provider at all rather than one broken
+model. So a provider's `models` is an array of definitions, never an object keyed
+by id, and `contextWindow` / `maxTokens` are positive integers with output no
+greater than the window — magpie's catalog holds models that report no window at
+all (an ASR model reports `0`), and those are filled in rather than passed through.
+
+OhMyGame reads **no `mcp.json`**: it hands a session only the servers from its own
+connections and filters Pi's own MCP adapter out of the settings it hands a session.
+A connection is the way in, and the plugin adds one itself, in the shape its daemon
+writes, but only while OhMyGame is closed — its daemon keeps that store in memory
+and writes the whole file back on any change, and the one route that could be told
+needs a token that is random per start and sent only over stdin. So the plugin tries
+at load, says what it did in magpie's log, and keeps an unref'd timer until the app
+closes; the connection lands then, with nothing to paste. Its address is this agent's
+MCP hub, and magpie answers a call from this computer without a key, so none is
+stored. A connection written while the app runs is not picked up at all, so the wait
+is for its close, not for a restart. Restart OhMyGame after changing its model: it
+reads those files once at start, and its daemon keeps the models it loaded in memory.
+
+To publish, push a tag; the tag decides the version, and CI fails rather than
+publishing a mismatch. Needs an `NPM_TOKEN` repository secret.

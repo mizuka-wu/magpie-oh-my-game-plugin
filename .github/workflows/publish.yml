@@ -1,0 +1,60 @@
+name: Publish
+
+# A tag like v0.1.1 publishes that version, so the tag decides the number and
+# package.json cannot be quietly forgotten about. Pushing a tag whose version
+# package.json disagrees with fails instead of publishing a mismatch.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  # Runs the suite on demand, and publishes nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # npm provenance, so an install traces back to this commit
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      # Nothing to install, so the suite runs against the runtime as it ships.
+      - run: npm test
+
+  publish:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: The tag is the version
+        run: |
+          node --input-type=module -e '
+            const { readFileSync } = await import("node:fs");
+            const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+            const tag = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            if (pkg.version !== tag) {
+              console.error(`${pkg.name} says ${pkg.version}, the tag says ${tag}.`);
+              console.error("Set package.json to the tag and re-tag: npm would take a");
+              console.error("version whose own file names another.");
+              process.exit(1);
+            }
+            console.log(`${pkg.name}@${pkg.version}`);
+          '
+      - name: What would be published
+        run: npm pack --dry-run
+      - run: npm publish --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
