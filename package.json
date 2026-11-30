@@ -6,12 +6,12 @@
     "magpie",
     "magpie-plugin",
     "magpie-agent",
+    "opencode",
     "opencode-plugin",
     "ohmygame",
     "oh-my-game",
     "mcp",
-    "provider",
-    "agent"
+    "provider"
   ],
   "license": "MIT",
   "repository": {
